@@ -9,6 +9,9 @@ from models import otp
 from routes.protected import protected_bp
 from routes.account import account_bp
 from routes.transaction import transaction_bp
+from routes.transaction_pin import transaction_pin_bp
+from routes.secure_transfer import secure_transfer_bp
+from flask_migrate import Migrate
 
 load_dotenv()
 
@@ -51,11 +54,14 @@ if not app.config["JWT_SECRET_KEY"]:
 
 db.init_app(app)
 mail.init_app(app)
+migrate = Migrate(app, db)
 
 app.register_blueprint(auth_bp)
 app.register_blueprint(protected_bp, url_prefix="/api")
 app.register_blueprint(account_bp, url_prefix="/api")
 app.register_blueprint(transaction_bp, url_prefix="/api")
+app.register_blueprint(transaction_pin_bp)
+app.register_blueprint(secure_transfer_bp)
 
 with app.app_context():
     db.create_all()

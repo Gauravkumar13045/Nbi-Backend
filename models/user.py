@@ -10,3 +10,6 @@ class User(db.Model):
     password_hash = db.Column(db.String(200), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, server_default=db.func.now())
     status = db.Column(db.String(100), nullable=False, unique=False, default="pending")
+    transaction_pin_hash = db.Column(db.String(255), nullable=True)
+    pin_failed_attempts = db.Column(db.Integer, nullable=False, default=0)
+    pin_locked_until = db.Column(db.DateTime, nullable=True)

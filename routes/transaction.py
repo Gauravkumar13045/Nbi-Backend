@@ -82,39 +82,39 @@ def create_new_transaction(current_user):
     return jsonify(result), status_code
 
 
-@transaction_bp.route("/transactions/transfer", methods=["POST"])
-@token_required
-def transfer_new_money(current_user):
+# @transaction_bp.route("/transactions/transfer", methods=["POST"])
+# @token_required
+# def transfer_new_money(current_user):
 
-    data = request.get_json(silent=True)
+#     data = request.get_json(silent=True)
 
-    if not isinstance(data, dict):
-        return jsonify({"error": "Invalid JSON body"}), 400
+#     if not isinstance(data, dict):
+#         return jsonify({"error": "Invalid JSON body"}), 400
 
-    sender_account_id = data.get("sender_account_id")
-    receiver_account_id = data.get("receiver_account_id")
-    amount = data.get("amount")
-    description = data.get("description")
+#     sender_account_id = data.get("sender_account_id")
+#     receiver_account_id = data.get("receiver_account_id")
+#     amount = data.get("amount")
+#     description = data.get("description")
 
-    if sender_account_id is None or receiver_account_id is None or amount is None:
-        return (
-            jsonify(
-                {
-                    "error": "sender_account_id, receiver_account_id and amount are required"
-                }
-            ),
-            400,
-        )
+#     if sender_account_id is None or receiver_account_id is None or amount is None:
+#         return (
+#             jsonify(
+#                 {
+#                     "error": "sender_account_id, receiver_account_id and amount are required"
+#                 }
+#             ),
+#             400,
+#         )
 
-    if description is not None and not isinstance(description, str):
-        return jsonify({"error": "Invalid description"}), 400
+#     if description is not None and not isinstance(description, str):
+#         return jsonify({"error": "Invalid description"}), 400
 
-    result, status_code = transfer_money(
-        user_id=current_user.id,
-        sender_account_id=sender_account_id,
-        receiver_account_id=receiver_account_id,
-        amount=amount,
-        description=description,
-    )
+#     result, status_code = transfer_money(
+#         user_id=current_user.id,
+#         sender_account_id=sender_account_id,
+#         receiver_account_id=receiver_account_id,
+#         amount=amount,
+#         description=description,
+#     )
 
-    return jsonify(result), status_code
+#     return jsonify(result), status_code
