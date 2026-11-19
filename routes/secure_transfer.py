@@ -17,11 +17,6 @@ secure_transfer_bp = Blueprint(
 )
 
 
-# =========================================
-# 1. VERIFY BENEFICIARY
-# =========================================
-
-
 @secure_transfer_bp.route("/verify-beneficiary", methods=["POST"])
 @token_required
 def verify_beneficiary(current_user):
@@ -74,11 +69,6 @@ def verify_beneficiary(current_user):
     )
 
 
-# =========================================
-# 2. SECURE MONEY TRANSFER
-# =========================================
-
-
 @secure_transfer_bp.route("/transfer", methods=["POST"])
 @token_required
 def secure_money_transfer(current_user):
@@ -95,10 +85,6 @@ def secure_money_transfer(current_user):
     description = str(data.get("description") or "Personal Transfer").strip()[:255]
 
     transaction_pin = str(data.get("transaction_pin", ""))
-
-    # -------------------------------------
-    # BASIC VALIDATION
-    # -------------------------------------
 
     if isinstance(sender_id, bool):
 
@@ -126,10 +112,6 @@ def secure_money_transfer(current_user):
 
         return jsonify({"error": "Enter your 6-digit transaction PIN."}), 400
 
-    # -------------------------------------
-    # AMOUNT VALIDATION
-    # -------------------------------------
-
     try:
 
         amount = Decimal(str(raw_amount))
@@ -153,10 +135,6 @@ def secure_money_transfer(current_user):
         )
 
     try:
-
-        # ---------------------------------
-        # LOCK USER ROW FOR PIN CHECK
-        # ---------------------------------
 
         user = User.query.filter_by(id=current_user.id).with_for_update().first()
 
@@ -185,13 +163,8 @@ def secure_money_transfer(current_user):
                     423,
                 )
 
-            # Previous lock has expired
             user.pin_locked_until = None
             user.pin_failed_attempts = 0
-
-        # ---------------------------------
-        # VERIFY PIN
-        # ---------------------------------
 
         if not check_password_hash(user.transaction_pin_hash, transaction_pin):
 
@@ -227,13 +200,8 @@ def secure_money_transfer(current_user):
                 401,
             )
 
-        # Correct PIN
         user.pin_failed_attempts = 0
         user.pin_locked_until = None
-
-        # ---------------------------------
-        # FIND RECEIVER
-        # ---------------------------------
 
         receiver = Account.query.filter_by(
             account_number=receiver_account_number, ifsc_code=receiver_ifsc
@@ -254,10 +222,6 @@ def secure_money_transfer(current_user):
                 400,
             )
 
-        # ---------------------------------
-        # LOCK BOTH ACCOUNTS IN SAME ORDER
-        # ---------------------------------
-
         locked_accounts = (
             Account.query.filter(Account.id.in_([sender_id, receiver.id]))
             .order_by(Account.id)
@@ -276,19 +240,11 @@ def secure_money_transfer(current_user):
 
             return jsonify({"error": "Sender or receiver account not found."}), 404
 
-        # ---------------------------------
-        # OWNERSHIP CHECK
-        # ---------------------------------
-
         if sender.user_id != user.id:
 
             db.session.rollback()
 
             return jsonify({"error": "You cannot transfer from this account."}), 403
-
-        # ---------------------------------
-        # ACCOUNT STATUS CHECK
-        # ---------------------------------
 
         if (sender.account_status or "").lower() != "active":
 
@@ -302,19 +258,11 @@ def secure_money_transfer(current_user):
 
             return jsonify({"error": "Receiver account is not active."}), 400
 
-        # ---------------------------------
-        # CURRENCY CHECK
-        # ---------------------------------
-
         if sender.currency != receiver.currency:
 
             db.session.rollback()
 
             return jsonify({"error": "Currency mismatch."}), 400
-
-        # ---------------------------------
-        # BALANCE CHECK
-        # ---------------------------------
 
         sender_balance = Decimal(str(sender.balance))
         receiver_balance = Decimal(str(receiver.balance))
@@ -331,19 +279,11 @@ def secure_money_transfer(current_user):
 
             return jsonify({"error": "Receiver account balance limit exceeded."}), 400
 
-        # ---------------------------------
-        # UPDATE BOTH BALANCES
-        # ---------------------------------
-
         sender.balance = sender_balance - amount
         receiver.balance = receiver_balance + amount
 
         sender.last_transaction_at = now
         receiver.last_transaction_at = now
-
-        # ---------------------------------
-        # CREATE TRANSACTION RECORD
-        # ---------------------------------
 
         reference_id = "NBI-" + secrets.token_hex(8).upper()
 
@@ -359,7 +299,6 @@ def secure_money_transfer(current_user):
 
         db.session.add(transaction)
 
-        # One atomic commit
         db.session.commit()
 
         return (
