@@ -10,9 +10,6 @@ transaction_pin_bp = Blueprint(
 )
 
 
-# 1. CHECK TRANSACTION PIN STATUS
-
-
 @transaction_pin_bp.route("/status", methods=["GET"])
 @token_required
 def get_pin_status(current_user):
@@ -34,9 +31,6 @@ def get_pin_status(current_user):
     )
 
 
-# 2. CREATE TRANSACTION PIN
-
-
 @transaction_pin_bp.route("", methods=["POST"])
 @token_required
 def create_transaction_pin(current_user):
@@ -46,7 +40,7 @@ def create_transaction_pin(current_user):
     pin = str(data.get("pin", ""))
     confirm_pin = str(data.get("confirm_pin", ""))
 
-    # Validate PIN format
+
     if not re.fullmatch(r"[0-9]{6}", pin):
 
         return jsonify({"error": "PIN must contain exactly 6 digits."}), 400
@@ -55,7 +49,7 @@ def create_transaction_pin(current_user):
 
         return jsonify({"error": "PIN and confirm PIN do not match."}), 400
 
-    # Reject a few very weak PINs
+    
     if pin in {"000000", "111111", "123456"}:
 
         return jsonify({"error": "Please choose a stronger PIN."}), 400
@@ -72,7 +66,7 @@ def create_transaction_pin(current_user):
 
             return jsonify({"error": "Transaction PIN already exists."}), 409
 
-        # Store only the hash
+        
         user.transaction_pin_hash = generate_password_hash(pin)
 
         user.pin_failed_attempts = 0

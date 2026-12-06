@@ -3,7 +3,6 @@ from flask import Blueprint, jsonify, request
 from services.transaction_service import (
     get_user_transactions,
     create_transaction,
-    transfer_money,
 )
 from utils.decorators import token_required
 
