@@ -13,8 +13,10 @@ from routes.transaction_pin import transaction_pin_bp
 from routes.secure_transfer import secure_transfer_bp
 from routes.bills import bills_bp
 from routes.mobile_recharge import mobile_recharge_bp
+from routes.cards import cards_bp
 from models.bill_payment import BillPayment
 from models.mobile_recharge import MobileRecharge
+from models.payment_card import PaymentCard
 from flask_migrate import Migrate
 
 load_dotenv()
@@ -68,6 +70,7 @@ app.register_blueprint(transaction_pin_bp)
 app.register_blueprint(secure_transfer_bp)
 app.register_blueprint(bills_bp)
 app.register_blueprint(mobile_recharge_bp)
+app.register_blueprint(cards_bp)
 
 with app.app_context():
     db.create_all()

@@ -1,8 +1,9 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from services.transaction_service import (
     get_user_transactions,
     create_transaction,
+    get_transaction_analytics,
 )
 from utils.decorators import token_required
 
@@ -39,6 +40,28 @@ def get_transactions(current_user):
         ),
         200,
     )
+
+
+@transaction_bp.route("/transactions/analytics", methods=["GET"])
+@token_required
+def get_transaction_analytics_route(current_user):
+    period = request.args.get("period", "30d")
+    try:
+        analytics = get_transaction_analytics(current_user.id, period)
+        return jsonify({"success": True, "analytics": analytics}), 200
+    except ValueError as error:
+        return jsonify({"success": False, "error": str(error)}), 400
+    except Exception:
+        current_app.logger.exception("Unable to load transaction analytics")
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error": "Unable to load transaction analytics.",
+                }
+            ),
+            500,
+        )
 
 
 @transaction_bp.route("/transactions/withdraw", methods=["POST"])

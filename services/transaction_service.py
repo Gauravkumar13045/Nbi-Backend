@@ -1,10 +1,197 @@
+from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
+
 from models.transaction import Transaction
 from models.user import User
 from models.account import Account
 from sqlalchemy import or_
-from decimal import Decimal, InvalidOperation
 import secrets
 from extensions import db
+
+
+ANALYTICS_COLORS = {
+    "Mobile & Telecom": "#D8B45C",
+    "Bills & Utilities": "#ef4444",
+    "Transfers": "#f97316",
+    "Cash & ATM": "#8b5cf6",
+    "Food & Dining": "#22c55e",
+    "Transport & Travel": "#3b82f6",
+    "Shopping": "#ec4899",
+    "Healthcare": "#14b8a6",
+    "Education": "#a78bfa",
+    "Investments": "#f59e0b",
+    "Other": "#6b7280",
+}
+
+
+def _transaction_category(description, transaction_type):
+    text = (description or "").strip().lower()
+    if "recharge" in text or "mobile" in text or "telecom" in text:
+        return "Mobile & Telecom"
+    if any(word in text for word in ("bill", "electric", "water", "gas", "utility", "broadband", "dth")):
+        return "Bills & Utilities"
+    if transaction_type == "transfer" or "transfer" in text:
+        return "Transfers"
+    if any(word in text for word in ("withdraw", "atm", "cash")):
+        return "Cash & ATM"
+    if any(word in text for word in ("food", "restaurant", "cafe", "grocery", "swiggy", "zomato")):
+        return "Food & Dining"
+    if any(word in text for word in ("travel", "uber", "ola", "cab", "metro", "flight", "fuel", "petrol")):
+        return "Transport & Travel"
+    if any(word in text for word in ("shopping", "amazon", "flipkart", "retail")):
+        return "Shopping"
+    if any(word in text for word in ("hospital", "medical", "pharmacy", "health")):
+        return "Healthcare"
+    if any(word in text for word in ("tuition", "school", "college", "education")):
+        return "Education"
+    if any(word in text for word in ("invest", "mutual fund", "stock")):
+        return "Investments"
+    return "Other"
+
+
+def _month_start(value, months_ago):
+    month_index = value.year * 12 + value.month - 1 - months_ago
+    year, month = divmod(month_index, 12)
+    return value.replace(year=year, month=month + 1, day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def get_transaction_analytics(user_id, period="30d"):
+    if period not in {"30d", "90d", "12m"}:
+        raise ValueError("Unsupported analytics period.")
+
+    account_ids = [
+        account.id for account in Account.query.filter_by(user_id=user_id).all()
+    ]
+    now = datetime.utcnow()
+    if period == "30d":
+        start = (now - timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
+        buckets = [
+            start + timedelta(days=index)
+            for index in range(30)
+        ]
+        bucket_for = lambda created_at: (created_at.date() - start.date()).days
+        label_for = lambda bucket: bucket.strftime("%d %b")
+    elif period == "90d":
+        start = (now - timedelta(days=89)).replace(hour=0, minute=0, second=0, microsecond=0)
+        buckets = [
+            start + timedelta(days=index * 7)
+            for index in range(13)
+        ]
+        bucket_for = lambda created_at: min((created_at.date() - start.date()).days // 7, 12)
+        label_for = lambda bucket: bucket.strftime("%d %b")
+    else:
+        buckets = [_month_start(now, offset) for offset in range(11, -1, -1)]
+        start = buckets[0]
+        bucket_for = lambda created_at: (created_at.year - start.year) * 12 + created_at.month - start.month
+        label_for = lambda bucket: bucket.strftime("%b %y")
+
+    trend = [
+        {
+            "label": label_for(bucket),
+            "income": Decimal("0.00"),
+            "expense": Decimal("0.00"),
+        }
+        for bucket in buckets
+    ]
+    category_totals = {}
+    category_counts = {}
+    summary_income = Decimal("0.00")
+    summary_expense = Decimal("0.00")
+    transaction_count = 0
+    income_count = 0
+    expense_count = 0
+    owned_account_ids = set(account_ids)
+    transactions = []
+
+    if account_ids:
+        transactions = (
+            Transaction.query.filter(
+                or_(
+                    Transaction.sender_account_id.in_(account_ids),
+                    Transaction.receiver_account_id.in_(account_ids),
+                ),
+                Transaction.created_at >= start,
+                Transaction.created_at <= now,
+                Transaction.transaction_status == "completed",
+            )
+            .order_by(Transaction.created_at.asc())
+            .all()
+        )
+
+        for transaction in transactions:
+            is_sender = transaction.sender_account_id in owned_account_ids
+            is_receiver = transaction.receiver_account_id in owned_account_ids
+            if is_sender and is_receiver:
+                continue
+
+            amount = Decimal(str(transaction.amount))
+            transaction_type = (transaction.transaction_type or "").lower()
+            direction = None
+            if is_sender and transaction_type in {"debit", "transfer"}:
+                direction = "expense"
+            elif is_receiver and transaction_type in {"credit", "transfer"}:
+                direction = "income"
+            if direction is None:
+                continue
+
+            transaction_count += 1
+            bucket_index = bucket_for(transaction.created_at)
+            if bucket_index < 0 or bucket_index >= len(trend):
+                continue
+            trend[bucket_index][direction] += amount
+            if direction == "income":
+                summary_income += amount
+                income_count += 1
+            else:
+                summary_expense += amount
+                expense_count += 1
+                category = _transaction_category(
+                    transaction.description, transaction_type
+                )
+                category_totals[category] = category_totals.get(
+                    category, Decimal("0.00")
+                ) + amount
+                category_counts[category] = category_counts.get(category, 0) + 1
+
+    category_breakdown = []
+    for name, amount in sorted(
+        category_totals.items(), key=lambda item: item[1], reverse=True
+    ):
+        percentage = (
+            (amount / summary_expense * 100).quantize(Decimal("0.1"))
+            if summary_expense
+            else Decimal("0.0")
+        )
+        category_breakdown.append(
+            {
+                "name": name,
+                "amount": str(amount.quantize(Decimal("0.01"))),
+                "count": category_counts[name],
+                "percentage": float(percentage),
+                "color": ANALYTICS_COLORS[name],
+            }
+        )
+
+    return {
+        "period": period,
+        "summary": {
+            "income": str(summary_income.quantize(Decimal("0.01"))),
+            "expense": str(summary_expense.quantize(Decimal("0.01"))),
+            "net": str((summary_income - summary_expense).quantize(Decimal("0.01"))),
+            "transaction_count": transaction_count,
+            "income_count": income_count,
+            "expense_count": expense_count,
+        },
+        "trend": [
+            {
+                **item,
+                "income": str(item["income"].quantize(Decimal("0.01"))),
+                "expense": str(item["expense"].quantize(Decimal("0.01"))),
+            }
+            for item in trend
+        ],
+        "category_breakdown": category_breakdown,
+    }
 
 
 def get_user_transactions(user_id):
