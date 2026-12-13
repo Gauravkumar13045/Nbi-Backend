@@ -316,7 +316,7 @@ def verify_login_otp():
     response.set_cookie(
         "access_token",
         access_token,
-        samesite="Lax",
+        samesite="None",
         httponly=True,
         secure=True,
         max_age=7200,
@@ -359,7 +359,7 @@ def logout():
     response = make_response(jsonify({"message": "Logout successful"}), 200)
 
     response.delete_cookie(
-        "access_token", path="/", secure=True, httponly=True, samesite="Lax"
+        "access_token", path="/", secure=True, httponly=True, samesite="None"
     )
 
     return response

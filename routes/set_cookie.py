@@ -11,7 +11,7 @@ def set_cookie():
         "hello123",
         httponly=True,
         secure=False,
-        samesite="Lax",
+        samesite="None",
         max_age=300,
     )
     return responce
