@@ -318,8 +318,9 @@ def verify_login_otp():
         access_token,
         samesite="Lax",
         httponly=True,
-        secure=False,
+        secure=True,
         max_age=7200,
+        path="/",
     )
     return response
 
@@ -357,6 +358,8 @@ def logout():
 
     response = make_response(jsonify({"message": "Logout successful"}), 200)
 
-    response.delete_cookie("access_token", samesite="Lax")
+    response.delete_cookie(
+        "access_token", path="/", secure=True, httponly=True, samesite="Lax"
+    )
 
     return response
