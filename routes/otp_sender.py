@@ -1,10 +1,11 @@
+import os
 import secrets
-from datetime import datetime, timedelta
+import requests
 
-from flask_mail import Message
+from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash
 
-from extensions import db, mail
+from extensions import db
 from models.otp import Otp
 
 
@@ -23,9 +24,7 @@ def generate_and_send_otp(user, email):
 
     db.session.add(otp_record)
 
-    msg = Message(subject="NBI Bank - Verify Your Email Address", recipients=[email])
-
-    msg.html = f"""
+    html_content = f"""
     <!DOCTYPE html>
     <html>
     <head>
@@ -196,6 +195,35 @@ def generate_and_send_otp(user, email):
     </html>
     """
 
-    mail.send(msg)
+    api_key = os.getenv("BREVO_API_KEY")
+    sender_email = os.getenv("EMAIL_FROM")
+    sender_name = os.getenv("EMAIL_FROM_NAME", "NBI Bank")
+
+    if not api_key or not sender_email:
+        raise RuntimeError("Brevo configuration missing")
+
+    url = "https://api.brevo.com/v3/smtp/email"
+
+    headers = {
+        "accept": "application/json",
+        "api-key": api_key,
+        "content-type": "application/json",
+    }
+
+    payload = {
+        "sender": {"name": sender_name, "email": sender_email},
+        "to": [{"email": email}],
+        "subject": "NBI Bank - Verify Your Email Address",
+        "htmlContent": html_content,
+    }
+
+    response = requests.post(url, json=payload, headers=headers, timeout=15)
+
+    if not response.ok:
+        raise RuntimeError(
+            f"NBI email failed: {response.status_code} - {response.text}"
+        )
+
+    return otp_record
 
     return otp_record
